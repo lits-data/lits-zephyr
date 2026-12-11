@@ -1,0 +1,15 @@
+sample:
+  name: LiTS encoder
+  description: Encodes a simulated temperature and prints the LiTS file as hex string
+common:
+  tags: lits
+  harness: console
+  harness_config:
+    type: one_line
+    regex:
+      - "encoded 1000 samples"
+tests:
+  sample.lits.encoder:
+    integration_platforms:
+      - native_sim/native/64
+      - qemu_cortex_m3

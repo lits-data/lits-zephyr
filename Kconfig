@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+
+config LITS
+	bool "LiTS time series encoder"
+	help
+	  Encoder for the LiTS (Lightweight Time Series) format.

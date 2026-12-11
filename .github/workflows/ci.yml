@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  host-tests:
+    name: Host tests (test vectors)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Build and run tests
+        run: |
+          cmake -S tests -B build/tests
+          cmake --build build/tests
+          ctest --test-dir build/tests --output-on-failure
+
+  zephyr:
+    name: Zephyr sample
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: lits-zephyr
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up Zephyr workspace
+        uses: zephyrproject-rtos/action-zephyr-setup@v1
+        with:
+          app-path: lits-zephyr
+          toolchains: arm-zephyr-eabi
+
+      - name: Build and run sample
+        working-directory: lits-zephyr
+        run: west twister -T samples --integration -v --inline-logs

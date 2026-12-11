@@ -1,0 +1,27 @@
+# West manifest for a standalone workspace with Zephyr, e.g. to try the sample:
+#
+#   mkdir lits-workspace && cd lits-workspace
+#   git clone https://github.com/lits-data/lits-zephyr lits-zephyr
+#   west init -l lits-zephyr
+#   west update
+#   west build -b <board> lits-zephyr/samples/encoder
+#
+# Applications using LiTS add this repository to their own manifest instead (it is detected as
+# Zephyr module via zephyr/module.yml).
+
+manifest:
+  remotes:
+    - name: zephyrproject-rtos
+      url-base: https://github.com/zephyrproject-rtos
+
+  projects:
+    - name: zephyr
+      remote: zephyrproject-rtos
+      revision: v4.4-branch
+      import:
+        # only the modules needed for the sample on Cortex-M boards
+        name-allowlist:
+          - cmsis_6
+
+  self:
+    path: lits-zephyr

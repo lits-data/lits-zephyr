@@ -1,0 +1,6 @@
+name: lits
+build:
+  cmake: .
+  kconfig: Kconfig
+samples:
+  - samples
