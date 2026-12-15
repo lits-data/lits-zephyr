@@ -245,31 +245,6 @@ static size_t finish_len(const struct lits_encoder *enc)
     return len + rle_len(rle);
 }
 
-static size_t max_value_len(uint8_t format)
-{
-    switch (format) {
-        case LITS_FMT_FLOAT:
-            return 1 + 4;
-        case LITS_FMT_DOUBLE:
-            return 1 + 8;
-        default:
-            return is_bits(format) ? 1 + (size_t)fixed_size(format) : MAX_VARINT_LEN;
-    }
-}
-
-/**
- * Returns true if the sample is guaranteed to fit into the block: exact current size plus
- * timestamp tag, pending RLE count and the maximum size of each value
- */
-static bool has_room(const struct lits_encoder *enc, uint64_t time)
-{
-    size_t current = enc->started ? finish_len(enc) : header_len(enc, time);
-    size_t sample = 2 * MAX_VARINT_LEN
-                    + (size_t)enc->config->channels * max_value_len(enc->config->value_format);
-
-    return current + sample <= enc->size;
-}
-
 /** Encodes the XOR of two values with `size` bytes (floats or bit fields) */
 static uint8_t encode_xor(uint8_t *out, uint64_t xor, unsigned int size)
 {
@@ -291,8 +266,8 @@ static uint8_t encode_xor(uint8_t *out, uint64_t xor, unsigned int size)
     return (uint8_t)(1 + n);
 }
 
-static void make_slot(struct lits_encoder *enc, struct lits_channel *ch, const struct lits_value *v,
-                      uint64_t dd, struct lits_slot *s)
+static void make_slot(const struct lits_encoder *enc, struct lits_channel *ch,
+                      const struct lits_value *v, uint64_t dd, struct lits_slot *s)
 {
     uint8_t format = enc->config->value_format;
 
@@ -374,6 +349,48 @@ static void make_slot(struct lits_encoder *enc, struct lits_channel *ch, const s
     if (xor != 0) {
         s->len = encode_xor(s->bytes, xor, size);
     }
+}
+
+/**
+ * Returns an upper bound for the number of bytes the sample adds to the size of the finished
+ * block: the timestamp tag (if the interval changes) and the length of each value stored
+ * individually, but at least 1 byte per value (for a new or longer RLE count). Packed groups are
+ * only used if they need less space than the individual values.
+ */
+static size_t sample_len_bound(const struct lits_encoder *enc, uint64_t time,
+                               const struct lits_value *values)
+{
+    uint64_t dd = 0;
+    size_t len = 0;
+
+    if (enc->started) {
+        uint64_t t = time - enc->start_time;
+
+        dd = t - enc->prev_t - enc->prev_d;
+    }
+    if (dd != 0) {
+        len += varint_len(TIME_BITS, zigzag(dd));
+    }
+    for (uint16_t i = 0; i < enc->config->channels; i++) {
+        /* encode with a copy of the channel state, so that the state is not changed */
+        struct lits_channel ch = enc->channels[i];
+        struct lits_slot slot;
+
+        make_slot(enc, &ch, &values[i], 0, &slot);
+        len += slot.len > 0 ? slot.len : 1;
+    }
+    return len;
+}
+
+/**
+ * Returns true if the sample is guaranteed to fit into the block: exact current size plus an
+ * upper bound for the sample
+ */
+static bool has_room(const struct lits_encoder *enc, uint64_t time, const struct lits_value *values)
+{
+    size_t current = enc->started ? finish_len(enc) : header_len(enc, time);
+
+    return current + sample_len_bound(enc, time, values) <= enc->size;
 }
 
 static void flush_rle(struct lits_encoder *enc)
@@ -599,7 +616,7 @@ int lits_encoder_add(struct lits_encoder *enc, uint64_t time, const struct lits_
     if (enc->started && (time < enc->last_time || time - enc->start_time > INT64_MAX)) {
         return LITS_BLOCK_FULL;
     }
-    if (!has_room(enc, time)) {
+    if (!has_room(enc, time, values)) {
         return enc->started ? LITS_BLOCK_FULL : LITS_ERR_BUFFER;
     }
     if (!enc->started) {
