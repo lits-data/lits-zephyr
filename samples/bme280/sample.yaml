@@ -1,0 +1,13 @@
+sample:
+  name: LiTS BME280
+  description: Encodes temperature, humidity and pressure of a BME280 sensor
+common:
+  tags: lits
+  filter: dt_compat_enabled("bosch,bme280")
+tests:
+  sample.lits.bme280:
+    build_only: true
+    platform_allow:
+      - olimex_lora_stm32wl_devkit
+    integration_platforms:
+      - olimex_lora_stm32wl_devkit

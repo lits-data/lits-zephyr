@@ -19,9 +19,10 @@ manifest:
       remote: zephyrproject-rtos
       revision: v4.4-branch
       import:
-        # only the modules needed for the sample on Cortex-M boards
+        # only the modules needed for the samples
         name-allowlist:
           - cmsis_6
+          - hal_stm32
 
   self:
     path: lits-zephyr
