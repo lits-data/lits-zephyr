@@ -239,6 +239,29 @@ int lits_encoder_init(struct lits_encoder *enc, const struct lits_config *config
 int lits_encoder_add(struct lits_encoder *enc, uint64_t time, const struct lits_value *values);
 
 /**
+ * Returns the size the block would have if it was finished now.
+ *
+ * The encoder holds back the last values until it has decided how to store them (e.g. as
+ * packed group or repetition), so the bytes written to the buffer so far don't reflect the
+ * actual size of the data.
+ *
+ * @param enc encoder state
+ * @return size of the block in bytes (0 if no sample was added)
+ */
+size_t lits_encoder_size(const struct lits_encoder *enc);
+
+/**
+ * Returns the number of bytes written to the buffer so far.
+ *
+ * These bytes are final and don't change anymore until the encoder is reset. Values held back
+ * by the encoder are not included (see lits_encoder_size()).
+ *
+ * @param enc encoder state
+ * @return number of bytes at the beginning of the buffer, which are final
+ */
+size_t lits_encoder_written(const struct lits_encoder *enc);
+
+/**
  * Finishes the block in the buffer.
  *
  * @param enc encoder state

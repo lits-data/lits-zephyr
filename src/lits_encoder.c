@@ -626,6 +626,13 @@ int lits_encoder_add(struct lits_encoder *enc, uint64_t time, const struct lits_
     return LITS_OK;
 }
 
+size_t lits_encoder_size(const struct lits_encoder *enc)
+{
+    return enc->started ? finish_len(enc) : 0;
+}
+
+size_t lits_encoder_written(const struct lits_encoder *enc) { return enc->len; }
+
 size_t lits_encoder_finish(struct lits_encoder *enc)
 {
     if (!enc->started) {

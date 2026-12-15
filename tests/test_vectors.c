@@ -48,6 +48,8 @@ struct vector
     size_t block_count;
     struct buffer message;
     struct buffer file;
+    /** copy of the bytes reported as written by the encoder for the current block */
+    struct buffer written;
     size_t expected_blocks;
     int errors;
 };
@@ -92,9 +94,19 @@ static int parse_hex(const char *s, struct buffer *out)
 
 static void finish_block(struct vector *v)
 {
+    size_t expected_len = lits_encoder_size(&v->enc);
     size_t len = lits_encoder_finish(&v->enc);
     uint8_t trailer[LITS_TRAILER_LEN];
 
+    if (len != expected_len) {
+        fail(v, 0, "lits_encoder_size doesn't match the length of the finished block");
+    }
+    if (len < v->written.len
+        || (v->written.len > 0 && memcmp(v->buf, v->written.data, v->written.len) != 0))
+    {
+        fail(v, 0, "written bytes changed when finishing the block");
+    }
+    v->written.len = 0;
     if (len == 0) {
         return;
     }
@@ -114,6 +126,22 @@ static void finish_block(struct vector *v)
     append(&v->file, v->buf, len);
     append(&v->file, trailer, sizeof(trailer));
     lits_encoder_reset(&v->enc);
+}
+
+/** Checks that the bytes reported as written are final and stores them for the next check */
+static void check_written(struct vector *v, int line)
+{
+    size_t written = lits_encoder_written(&v->enc);
+
+    if (written < v->written.len || written > lits_encoder_size(&v->enc)
+        || (v->written.len > 0 && memcmp(v->buf, v->written.data, v->written.len) != 0))
+    {
+        fail(v, line, "written bytes changed or exceed the size of the block");
+    }
+    v->written.len = 0;
+    if (written > 0) {
+        append(&v->written, v->buf, written);
+    }
 }
 
 static void init_encoder(struct vector *v, int line)
@@ -195,7 +223,9 @@ static void add_sample(struct vector *v, char *args, int line)
     }
     if (ret < 0) {
         fail(v, line, "encoder error");
+        return;
     }
+    check_written(v, line);
 }
 
 static void compare(struct vector *v, const struct buffer *actual, const struct buffer *expected,
@@ -351,6 +381,7 @@ static int run(const char *path)
     }
     free(v.message.data);
     free(v.file.data);
+    free(v.written.data);
     free(v.channels);
     free(v.values);
     free(v.buf);
