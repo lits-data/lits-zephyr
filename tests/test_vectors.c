@@ -14,6 +14,7 @@
 
 #define _POSIX_C_SOURCE 200809L
 
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -152,7 +153,7 @@ static void init_encoder(struct vector *v, int line)
     v->channels = calloc(n, sizeof(*v->channels));
     v->values = calloc(n, sizeof(*v->values));
     v->buf = malloc(v->max_block_size);
-    if (lits_encoder_init(&v->enc, &v->config, v->channels, v->buf, v->max_block_size) != LITS_OK) {
+    if (lits_encoder_init(&v->enc, &v->config, v->channels, v->buf, v->max_block_size) != 0) {
         fail(v, line, "invalid configuration");
         return;
     }
@@ -217,11 +218,12 @@ static void add_sample(struct vector *v, char *args, int line)
     }
 
     ret = lits_encoder_add(&v->enc, time, v->values);
-    if (ret == LITS_BLOCK_FULL) {
+    if (ret == -ENOSPC) {
         finish_block(v);
         ret = lits_encoder_add(&v->enc, time, v->values);
     }
-    if (ret < 0) {
+    /* samples with duplicate timestamps are discarded */
+    if (ret < 0 && ret != -EALREADY) {
         fail(v, line, "encoder error");
         return;
     }

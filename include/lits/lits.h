@@ -23,9 +23,9 @@
  * lits_encoder_init(&enc, &config, channels, buf, sizeof(buf));
  * ...
  * ret = lits_encoder_add(&enc, time, values);
- * if (ret == LITS_BLOCK_FULL) {
+ * if (ret == -ENOSPC) {
  *     size_t len = lits_encoder_finish(&enc);
- *     // send or store buf[0..len]
+ *     // block is full: send or store buf[0..len]
  *     lits_encoder_reset(&enc);
  *     ret = lits_encoder_add(&enc, time, values);
  * }
@@ -35,6 +35,7 @@
 #ifndef LITS_LITS_H_
 #define LITS_LITS_H_
 
+#include <errno.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -117,24 +118,6 @@ extern "C" {
 #define LITS_EXT_CHANNEL_NAMES  0x42
 #define LITS_EXT_UNIT           0x43
 #define LITS_EXT_TIME_ZONE_NAME 0x44
-/** @} */
-
-/**
- * @name Return values
- * @{
- */
-/** Success */
-#define LITS_OK 0
-/** The sample was discarded, as it has the same timestamp as the previous one */
-#define LITS_DUPLICATE 1
-/** The block has to be finished and the sample added to a new block */
-#define LITS_BLOCK_FULL 2
-/** Invalid or unsupported configuration */
-#define LITS_ERR_CONFIG (-1)
-/** A value doesn't match the value format (outside the range of a fixed-width format) */
-#define LITS_ERR_VALUE (-2)
-/** The buffer is too small for a single sample */
-#define LITS_ERR_BUFFER (-3)
 /** @} */
 
 /** Ancillary header extension (metadata) */
@@ -222,7 +205,9 @@ struct lits_encoder
  * @param channels state for each channel (config->channels entries)
  * @param buf buffer for the block
  * @param size size of the buffer, which is the maximum block size
- * @return LITS_OK or LITS_ERR_CONFIG
+ *
+ * @retval 0 success
+ * @retval -EINVAL invalid or unsupported configuration
  */
 int lits_encoder_init(struct lits_encoder *enc, const struct lits_config *config,
                       struct lits_channel *channels, uint8_t *buf, size_t size);
@@ -233,8 +218,14 @@ int lits_encoder_init(struct lits_encoder *enc, const struct lits_config *config
  * @param enc encoder state
  * @param time timestamp in the unit of the time series
  * @param values one value per channel
- * @return LITS_OK, LITS_DUPLICATE (sample discarded), LITS_BLOCK_FULL (finish the block, reset
- *         the encoder and add the sample again), LITS_ERR_VALUE or LITS_ERR_BUFFER
+ *
+ * @retval 0 success
+ * @retval -EALREADY sample discarded, as it has the same timestamp as the previous one (can
+ *         usually be ignored)
+ * @retval -ENOSPC sample can't be added to the current block, as the block is full or the clock
+ *         went backwards (finish the block, reset the encoder and add the sample again)
+ * @retval -ERANGE a value is outside the range of the fixed-width value format
+ * @retval -ENOMEM the buffer is too small for a single sample
  */
 int lits_encoder_add(struct lits_encoder *enc, uint64_t time, const struct lits_value *values);
 

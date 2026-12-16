@@ -50,13 +50,15 @@ lits_encoder_init(&enc, &config, channels, block, sizeof(block));
 
 struct lits_value value = {.i = 231}; /* 23.1 */
 int ret = lits_encoder_add(&enc, timestamp, &value);
-if (ret == LITS_BLOCK_FULL) {
+if (ret == -ENOSPC) { /* block is full */
 	size_t len = lits_encoder_finish(&enc);
 	/* send or store block[0..len] */
 	lits_encoder_reset(&enc);
 	ret = lits_encoder_add(&enc, timestamp, &value);
 }
 ```
+
+The functions return 0 on success or a negative error code from `errno.h`. `lits_encoder_add()` returns `-EALREADY` if the sample was discarded because it has the same timestamp as the previous one, which can usually be ignored.
 
 ## Sample
 

@@ -15,6 +15,7 @@
  * in unsigned integers, so that the wrap-around arithmetic is well-defined.
  */
 
+#include <errno.h>
 #include <string.h>
 
 #include "lits/lits.h"
@@ -557,7 +558,7 @@ int lits_encoder_init(struct lits_encoder *enc, const struct lits_config *config
                       struct lits_channel *channels, uint8_t *buf, size_t size)
 {
     if (enc == NULL || config == NULL || channels == NULL || buf == NULL || !valid_config(config)) {
-        return LITS_ERR_CONFIG;
+        return -EINVAL;
     }
     enc->config = config;
     enc->channels = channels;
@@ -568,7 +569,7 @@ int lits_encoder_init(struct lits_encoder *enc, const struct lits_config *config
     lits_encoder_reset(enc);
     /* the metadata is always stored in the first block */
     enc->include_metadata = true;
-    return LITS_OK;
+    return 0;
 }
 
 void lits_encoder_reset(struct lits_encoder *enc)
@@ -604,20 +605,20 @@ int lits_encoder_add(struct lits_encoder *enc, uint64_t time, const struct lits_
             }
             if (is_signed ? sign_extend((uint64_t)v->i, bits) != (uint64_t)v->i : v->u >> bits != 0)
             {
-                return LITS_ERR_VALUE;
+                return -ERANGE;
             }
         }
     }
     if (enc->has_last && time == enc->last_time) {
-        return LITS_DUPLICATE;
+        return -EALREADY;
     }
     /* new block if the clock went backwards or the time can't be stored relative to the
      * start of the block (as signed 64-bit integer) */
     if (enc->started && (time < enc->last_time || time - enc->start_time > INT64_MAX)) {
-        return LITS_BLOCK_FULL;
+        return -ENOSPC;
     }
     if (!has_room(enc, time, values)) {
-        return enc->started ? LITS_BLOCK_FULL : LITS_ERR_BUFFER;
+        return enc->started ? -ENOSPC : -ENOMEM;
     }
     if (!enc->started) {
         enc->started = true;
@@ -640,7 +641,7 @@ int lits_encoder_add(struct lits_encoder *enc, uint64_t time, const struct lits_
         make_slot(enc, &enc->channels[i], &values[i], i == 0 ? dd : 0, &slot);
         emit(enc, &slot);
     }
-    return LITS_OK;
+    return 0;
 }
 
 size_t lits_encoder_size(const struct lits_encoder *enc)

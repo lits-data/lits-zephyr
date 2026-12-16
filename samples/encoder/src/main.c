@@ -17,6 +17,8 @@
  * @endcode
  */
 
+#include <errno.h>
+
 #include <zephyr/kernel.h>
 #include <zephyr/sys/printk.h>
 #include <zephyr/sys/util.h>
@@ -76,7 +78,7 @@ int main(void)
     int ret;
 
     ret = lits_encoder_init(&enc, &config, channels, block, sizeof(block));
-    if (ret != LITS_OK) {
+    if (ret < 0) {
         printk("init failed: %d\n", ret);
         return 0;
     }
@@ -95,7 +97,7 @@ int main(void)
         uint64_t time = 1700000000ull + 60ull * (uint64_t)i;
 
         ret = lits_encoder_add(&enc, time, &value);
-        if (ret == LITS_BLOCK_FULL) {
+        if (ret == -ENOSPC) {
             store_block();
             ret = lits_encoder_add(&enc, time, &value);
         }

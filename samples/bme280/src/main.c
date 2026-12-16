@@ -24,6 +24,8 @@
  * @endcode
  */
 
+#include <errno.h>
+
 #include <zephyr/device.h>
 #include <zephyr/drivers/sensor.h>
 #include <zephyr/kernel.h>
@@ -276,7 +278,7 @@ int main(void)
         struct series *s = &series[i];
 
         ret = lits_encoder_init(&s->enc, &s->config, &s->state, s->block, sizeof(s->block));
-        if (ret != LITS_OK) {
+        if (ret < 0) {
             printk("init failed: %d\n", ret);
             return 0;
         }
@@ -294,7 +296,7 @@ int main(void)
         for (size_t i = 0; i < ARRAY_SIZE(series); i++) {
             struct series *s = &series[i];
             ret = lits_encoder_add(&s->enc, time, &values[i]);
-            if (ret == LITS_BLOCK_FULL) {
+            if (ret == -ENOSPC) {
                 store_block(s);
                 stored = true;
                 ret = lits_encoder_add(&s->enc, time, &values[i]);
