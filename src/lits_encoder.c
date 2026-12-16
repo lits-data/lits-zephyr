@@ -374,7 +374,7 @@ static size_t sample_len_bound(const struct lits_encoder *enc, uint64_t time,
     }
     for (uint16_t i = 0; i < enc->config->channels; i++) {
         /* encode with a copy of the channel state, so that the state is not changed */
-        struct lits_channel ch = enc->channels[i];
+        struct lits_channel ch = enc->channel_state[i];
         struct lits_slot slot;
 
         make_slot(enc, &ch, &values[i], 0, &slot);
@@ -555,13 +555,15 @@ static bool valid_config(const struct lits_config *cfg)
 }
 
 int lits_encoder_init(struct lits_encoder *enc, const struct lits_config *config,
-                      struct lits_channel *channels, uint8_t *buf, size_t size)
+                      struct lits_channel *channel_state, uint8_t *buf, size_t size)
 {
-    if (enc == NULL || config == NULL || channels == NULL || buf == NULL || !valid_config(config)) {
+    if (enc == NULL || config == NULL || channel_state == NULL || buf == NULL
+        || !valid_config(config))
+    {
         return -EINVAL;
     }
     enc->config = config;
-    enc->channels = channels;
+    enc->channel_state = channel_state;
     enc->buf = buf;
     enc->size = size;
     enc->has_last = false;
@@ -583,8 +585,8 @@ void lits_encoder_reset(struct lits_encoder *enc)
     enc->rle = 0;
     enc->queue_len = 0;
     for (uint16_t i = 0; i < enc->config->channels; i++) {
-        enc->channels[i].value = 0;
-        enc->channels[i].missing = false;
+        enc->channel_state[i].value = 0;
+        enc->channel_state[i].missing = false;
     }
 }
 
@@ -638,7 +640,7 @@ int lits_encoder_add(struct lits_encoder *enc, uint64_t time, const struct lits_
     for (uint16_t i = 0; i < enc->config->channels; i++) {
         struct lits_slot slot;
 
-        make_slot(enc, &enc->channels[i], &values[i], i == 0 ? dd : 0, &slot);
+        make_slot(enc, &enc->channel_state[i], &values[i], i == 0 ? dd : 0, &slot);
         emit(enc, &slot);
     }
     return 0;

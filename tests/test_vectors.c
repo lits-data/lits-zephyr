@@ -39,7 +39,7 @@ struct vector
     size_t max_block_size;
 
     struct lits_encoder enc;
-    struct lits_channel *channels;
+    struct lits_channel *channel_state;
     struct lits_value *values;
     uint8_t *buf;
     bool initialized;
@@ -150,10 +150,10 @@ static void init_encoder(struct vector *v, int line)
     size_t n = v->config.channels;
 
     v->config.metadata = v->metadata;
-    v->channels = calloc(n, sizeof(*v->channels));
+    v->channel_state = calloc(n, sizeof(*v->channel_state));
     v->values = calloc(n, sizeof(*v->values));
     v->buf = malloc(v->max_block_size);
-    if (lits_encoder_init(&v->enc, &v->config, v->channels, v->buf, v->max_block_size) != 0) {
+    if (lits_encoder_init(&v->enc, &v->config, v->channel_state, v->buf, v->max_block_size) != 0) {
         fail(v, line, "invalid configuration");
         return;
     }
@@ -384,7 +384,7 @@ static int run(const char *path)
     free(v.message.data);
     free(v.file.data);
     free(v.written.data);
-    free(v.channels);
+    free(v.channel_state);
     free(v.values);
     free(v.buf);
     return v.errors != 0;

@@ -17,10 +17,10 @@
  *
  * @code{.c}
  * struct lits_encoder enc;
- * struct lits_channel channels[1];
+ * struct lits_channel channel_state[1];
  * uint8_t buf[256];
  *
- * lits_encoder_init(&enc, &config, channels, buf, sizeof(buf));
+ * lits_encoder_init(&enc, &config, channel_state, buf, sizeof(buf));
  * ...
  * ret = lits_encoder_add(&enc, time, values);
  * if (ret == -ENOSPC) {
@@ -181,7 +181,7 @@ struct lits_slot
 struct lits_encoder
 {
     const struct lits_config *config;        /**< configuration of the time series */
-    struct lits_channel *channels;           /**< state of each channel */
+    struct lits_channel *channel_state;      /**< state of each channel */
     uint8_t *buf;                            /**< buffer for the block */
     size_t size;                             /**< size of the buffer (maximum block size) */
     size_t len;                              /**< bytes written to the buffer */
@@ -202,7 +202,8 @@ struct lits_encoder
  *
  * @param enc encoder state
  * @param config configuration of the time series
- * @param channels state for each channel (config->channels entries)
+ * @param channel_state array with one entry per channel (config->channels entries), used by the
+ *        encoder to store the previous values, must not be shared between encoders
  * @param buf buffer for the block
  * @param size size of the buffer, which is the maximum block size
  *
@@ -210,7 +211,7 @@ struct lits_encoder
  * @retval -EINVAL invalid or unsupported configuration
  */
 int lits_encoder_init(struct lits_encoder *enc, const struct lits_config *config,
-                      struct lits_channel *channels, uint8_t *buf, size_t size);
+                      struct lits_channel *channel_state, uint8_t *buf, size_t size);
 
 /**
  * Adds a sample with one value per channel.

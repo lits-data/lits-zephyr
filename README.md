@@ -34,19 +34,22 @@ Enable it in `prj.conf`:
 API overview (see [include/lits/lits.h](include/lits/lits.h)):
 
 ```c
+#include <zephyr/sys/util.h>
+
 #include <lits/lits.h>
+
+static struct lits_channel channel_state[1]; /* one entry per channel */
 
 static const struct lits_config config = {
 	.time_unit = LITS_TIME_SECONDS(0),
 	.time_zone = LITS_TZ_OFFSET(+1, 1, 0),
 	.value_format = LITS_FMT_INT_BASE10(-1),
-	.channels = 1,
+	.channels = ARRAY_SIZE(channel_state),
 };
 static struct lits_encoder enc;
-static struct lits_channel channels[1];
 static uint8_t block[256]; /* maximum block size */
 
-lits_encoder_init(&enc, &config, channels, block, sizeof(block));
+lits_encoder_init(&enc, &config, channel_state, block, sizeof(block));
 
 struct lits_value value = {.i = 231}; /* 23.1 */
 int ret = lits_encoder_add(&enc, timestamp, &value);

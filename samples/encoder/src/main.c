@@ -35,18 +35,20 @@ static const struct lits_extension metadata[] = {
     { .type = LITS_EXT_UNIT, .value = unit, .len = sizeof(unit) - 1 },
 };
 
+/** One entry per channel */
+static struct lits_channel channel_state[1];
+
 /** Temperature in 0.1 °C, timestamps in seconds since the Unix epoch, local time UTC+01:00 */
 static const struct lits_config config = {
     .time_unit = LITS_TIME_SECONDS(0),
     .time_zone = LITS_TZ_OFFSET(+1, 1, 0),
     .value_format = LITS_FMT_INT_BASE10(-1),
-    .channels = 1,
+    .channels = ARRAY_SIZE(channel_state),
     .metadata = metadata,
     .metadata_count = ARRAY_SIZE(metadata),
 };
 
 static struct lits_encoder enc;
-static struct lits_channel channels[1];
 static uint8_t block[128];
 
 static void print_hex(const uint8_t *data, size_t len)
@@ -77,7 +79,7 @@ int main(void)
     uint32_t rng = 1;
     int ret;
 
-    ret = lits_encoder_init(&enc, &config, channels, block, sizeof(block));
+    ret = lits_encoder_init(&enc, &config, channel_state, block, sizeof(block));
     if (ret < 0) {
         printk("init failed: %d\n", ret);
         return 0;
