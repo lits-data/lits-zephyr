@@ -161,6 +161,16 @@ struct lits_channel
     bool missing;   /**< previous value was missing */
 };
 
+/**
+ * Support for bit-packed groups, configured with CONFIG_LITS_PACKING in Zephyr and always enabled
+ * in other environments (where CONFIG_LITS is not defined)
+ */
+#if defined(CONFIG_LITS_PACKING) || !defined(CONFIG_LITS)
+#define LITS_PACKING 1
+#else
+#define LITS_PACKING 0
+#endif
+
 /** Number of values in a packed group */
 #define LITS_GROUP_SIZE 8
 
@@ -180,10 +190,12 @@ struct lits_encoder
     uint64_t prev_t;                    /**< previous relative timestamp */
     uint64_t prev_d;                    /**< previous time interval */
     uint64_t rle;                       /**< pending number of repetitions */
-    uint64_t queue[LITS_GROUP_SIZE];    /**< deltas of the values waiting for bit-packing */
-    uint64_t queue_dd;                  /**< delta-of-delta of the first queued value */
-    uint8_t queue_changed;              /**< bit mask of queued values with own encoding */
-    uint8_t queue_len;                  /**< number of values in the queue */
+#if LITS_PACKING
+    uint64_t queue[LITS_GROUP_SIZE]; /**< deltas of the values waiting for bit-packing */
+    uint64_t queue_dd;               /**< delta-of-delta of the first queued value */
+    uint8_t queue_changed;           /**< bit mask of queued values with own encoding */
+    uint8_t queue_len;               /**< number of values in the queue */
+#endif
 };
 
 /**

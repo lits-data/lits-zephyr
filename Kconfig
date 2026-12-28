@@ -4,3 +4,20 @@ config LITS
 	bool "LiTS time series encoder"
 	help
 	  Encoder for the LiTS (Lightweight Time Series) format.
+
+if LITS
+
+config LITS_PACKING
+	bool "Bit-packed groups"
+	default y
+	help
+	  Store groups of 8 integer or boolean values bit-packed if this needs
+	  less space than storing them individually, which is mostly the case
+	  for noisy signals.
+
+	  Disable this option to save about 80 bytes of RAM per encoder and
+	  1 KB of flash. The output is still valid and can be read by all
+	  decoders, but noisy signals need more space. Floating point values
+	  and bit fields are never packed, so their output doesn't change.
+
+endif # LITS

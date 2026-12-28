@@ -13,3 +13,9 @@ tests:
     integration_platforms:
       - native_sim/native/64
       - qemu_cortex_m3
+  sample.lits.encoder.no_packing:
+    extra_configs:
+      - CONFIG_LITS_PACKING=n
+    integration_platforms:
+      - native_sim/native/64
+      - qemu_cortex_m3

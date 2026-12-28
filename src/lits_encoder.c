@@ -9,7 +9,8 @@
  * @brief LiTS encoder
  *
  * The encoding decisions (packed groups, RLE, block splitting) are identical to the Rust
- * reference implementation, so that both create the same bytes for the same input.
+ * reference implementation, so that both create the same bytes for the same input. Without
+ * LITS_PACKING, the output is the same as with packing disabled in the reference implementation.
  *
  * All signed values (timestamps, deltas) are handled as 64-bit two's complement bit patterns
  * in unsigned integers, so that the wrap-around arithmetic is well-defined.
@@ -232,6 +233,7 @@ static void write_header(struct lits_encoder *enc)
 
 static size_t rle_len(uint64_t rle) { return rle > 0 ? varint_len(RLE_BITS, rle) : 0; }
 
+#if LITS_PACKING
 /** Delta-of-delta of the timestamp of a queued value (only the first one can be non-zero) */
 static uint64_t queued_dd(const struct lits_encoder *enc, uint8_t i)
 {
@@ -243,6 +245,7 @@ static size_t queued_len(const struct lits_encoder *enc, uint8_t i)
 {
     return (enc->queue_changed >> i) & 1 ? varint_len(INT_BITS, zigzag(enc->queue[i])) : 0;
 }
+#endif /* LITS_PACKING */
 
 /** Exact size of the block if it was finished now */
 static size_t finish_len(const struct lits_encoder *enc)
@@ -250,6 +253,7 @@ static size_t finish_len(const struct lits_encoder *enc)
     size_t len = enc->len;
     uint64_t rle = enc->rle;
 
+#if LITS_PACKING
     /* pending values are written individually when the block is finished */
     for (uint8_t i = 0; i < enc->queue_len; i++) {
         uint64_t dd = queued_dd(enc, i);
@@ -266,6 +270,7 @@ static size_t finish_len(const struct lits_encoder *enc)
         }
         len += value_len;
     }
+#endif
     return len + rle_len(rle);
 }
 
@@ -438,6 +443,7 @@ static void write_single(struct lits_encoder *enc, const struct lits_slot *s)
     put(enc, s->bytes, s->len);
 }
 
+#if LITS_PACKING
 /** Writes a queued value individually (without removing it from the queue) */
 static void write_queued(struct lits_encoder *enc, uint8_t i)
 {
@@ -572,6 +578,13 @@ static void emit(struct lits_encoder *enc, const struct lits_slot *s)
     }
 }
 
+#else
+
+static void flush_queue(struct lits_encoder *enc) { (void)enc; }
+
+static void emit(struct lits_encoder *enc, const struct lits_slot *s) { write_single(enc, s); }
+#endif /* LITS_PACKING */
+
 static bool valid_config(const struct lits_config *cfg)
 {
     uint8_t f = cfg->value_format;
@@ -626,7 +639,9 @@ void lits_encoder_reset(struct lits_encoder *enc)
     enc->prev_t = 0;
     enc->prev_d = 0;
     enc->rle = 0;
+#if LITS_PACKING
     enc->queue_len = 0;
+#endif
     for (uint16_t i = 0; i < enc->config->channels; i++) {
         enc->channel_state[i].value = 0;
         enc->channel_state[i].missing = false;
