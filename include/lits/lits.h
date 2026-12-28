@@ -161,40 +161,29 @@ struct lits_channel
     bool missing;   /**< previous value was missing */
 };
 
-/**
- * Value waiting for the decision about bit-packing (signed values are stored as two's
- * complement bit patterns, private)
- */
-struct lits_slot
-{
-    uint64_t dd;       /**< delta-of-delta of the timestamp (first channel only) */
-    uint64_t delta;    /**< delta of a valid integer value */
-    bool has_delta;    /**< valid integer value, which can be stored in a packed group */
-    uint8_t len;       /**< length of the encoded value, 0 if unchanged */
-    uint8_t bytes[10]; /**< encoded value */
-};
-
 /** Number of values in a packed group */
 #define LITS_GROUP_SIZE 8
 
 /** Encoder state (all fields are private) */
 struct lits_encoder
 {
-    const struct lits_config *config;        /**< configuration of the time series */
-    struct lits_channel *channel_state;      /**< state of each channel */
-    uint8_t *buf;                            /**< buffer for the block */
-    size_t size;                             /**< size of the buffer (maximum block size) */
-    size_t len;                              /**< bytes written to the buffer */
-    bool started;                            /**< header written, block contains samples */
-    bool include_metadata;                   /**< store the metadata in the current block */
-    bool has_last;                           /**< last_time is valid */
-    uint64_t start_time;                     /**< StartTime of the current block */
-    uint64_t last_time;                      /**< absolute timestamp of the previous sample */
-    uint64_t prev_t;                         /**< previous relative timestamp */
-    uint64_t prev_d;                         /**< previous time interval */
-    uint64_t rle;                            /**< pending number of repetitions */
-    struct lits_slot queue[LITS_GROUP_SIZE]; /**< values waiting for bit-packing */
-    uint8_t queue_len;                       /**< number of values in the queue */
+    const struct lits_config *config;   /**< configuration of the time series */
+    struct lits_channel *channel_state; /**< state of each channel */
+    uint8_t *buf;                       /**< buffer for the block */
+    size_t size;                        /**< size of the buffer (maximum block size) */
+    size_t len;                         /**< bytes written to the buffer */
+    bool started;                       /**< header written, block contains samples */
+    bool include_metadata;              /**< store the metadata in the current block */
+    bool has_last;                      /**< last_time is valid */
+    uint64_t start_time;                /**< StartTime of the current block */
+    uint64_t last_time;                 /**< absolute timestamp of the previous sample */
+    uint64_t prev_t;                    /**< previous relative timestamp */
+    uint64_t prev_d;                    /**< previous time interval */
+    uint64_t rle;                       /**< pending number of repetitions */
+    uint64_t queue[LITS_GROUP_SIZE];    /**< deltas of the values waiting for bit-packing */
+    uint64_t queue_dd;                  /**< delta-of-delta of the first queued value */
+    uint8_t queue_changed;              /**< bit mask of queued values with own encoding */
+    uint8_t queue_len;                  /**< number of values in the queue */
 };
 
 /**
