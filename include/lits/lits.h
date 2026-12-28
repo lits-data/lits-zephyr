@@ -23,9 +23,9 @@
  * lits_encoder_init(&enc, &config, channel_state, buf, sizeof(buf));
  * ...
  * ret = lits_encoder_add(&enc, time, values);
- * if (ret == -ENOSPC) {
+ * if (ret == -ENOSPC || ret == -ETIME) {
  *     size_t len = lits_encoder_finish(&enc);
- *     // block is full: send or store buf[0..len]
+ *     // block is full or the clock went backwards: send or store buf[0..len]
  *     lits_encoder_reset(&enc);
  *     ret = lits_encoder_add(&enc, time, values);
  * }
@@ -223,8 +223,12 @@ int lits_encoder_init(struct lits_encoder *enc, const struct lits_config *config
  * @retval 0 success
  * @retval -EALREADY sample discarded, as it has the same timestamp as the previous one (can
  *         usually be ignored)
- * @retval -ENOSPC sample can't be added to the current block, as the block is full or the clock
- *         went backwards (finish the block, reset the encoder and add the sample again)
+ * @retval -ENOSPC sample can't be added to the current block, as the block is full or the time
+ *         is too far after the start of the block (finish the block, reset the encoder and add
+ *         the sample again)
+ * @retval -ETIME sample can't be added to the current block, as the clock went backwards (same
+ *         recovery as for -ENOSPC). Not returned for the first sample of a block, which can have
+ *         any timestamp except for the one of the previous sample.
  * @retval -ERANGE a value is outside the range of the fixed-width value format
  * @retval -ENOMEM the buffer is too small for a single sample
  */

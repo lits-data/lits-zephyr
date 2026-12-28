@@ -614,9 +614,11 @@ int lits_encoder_add(struct lits_encoder *enc, uint64_t time, const struct lits_
     if (enc->has_last && time == enc->last_time) {
         return -EALREADY;
     }
-    /* new block if the clock went backwards or the time can't be stored relative to the
-     * start of the block (as signed 64-bit integer) */
-    if (enc->started && (time < enc->last_time || time - enc->start_time > INT64_MAX)) {
+    if (enc->started && time < enc->last_time) {
+        return -ETIME;
+    }
+    /* the time is stored relative to the start of the block (as signed 64-bit integer) */
+    if (enc->started && time - enc->start_time > INT64_MAX) {
         return -ENOSPC;
     }
     if (!has_room(enc, time, values)) {
