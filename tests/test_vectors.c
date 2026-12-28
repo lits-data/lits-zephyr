@@ -43,6 +43,9 @@ struct vector
     struct lits_value *values;
     uint8_t *buf;
     bool initialized;
+    /** timestamp of the previous sample */
+    uint64_t last_time;
+    bool has_last;
 
     /** blocks, plain data and file created by the encoder */
     struct buffer blocks[MAX_BLOCKS];
@@ -218,7 +221,12 @@ static void add_sample(struct vector *v, char *args, int line)
     }
 
     ret = lits_encoder_add(&v->enc, time, v->values);
-    if (ret == -ENOSPC) {
+    if ((ret == -ETIME) != (v->has_last && time < v->last_time)) {
+        fail(v, line, "-ETIME has to be returned if and only if the clock went backwards");
+    }
+    v->last_time = time;
+    v->has_last = true;
+    if (ret == -ENOSPC || ret == -ETIME) {
         finish_block(v);
         ret = lits_encoder_add(&v->enc, time, v->values);
     }

@@ -296,7 +296,7 @@ int main(void)
         for (size_t i = 0; i < ARRAY_SIZE(series); i++) {
             struct series *s = &series[i];
             ret = lits_encoder_add(&s->enc, time, &values[i]);
-            if (ret == -ENOSPC) {
+            if (ret == -ENOSPC || ret == -ETIME) {
                 store_block(s);
                 stored = true;
                 ret = lits_encoder_add(&s->enc, time, &values[i]);

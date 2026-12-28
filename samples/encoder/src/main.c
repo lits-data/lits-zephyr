@@ -99,7 +99,7 @@ int main(void)
         uint64_t time = 1700000000ull + 60ull * (uint64_t)i;
 
         ret = lits_encoder_add(&enc, time, &value);
-        if (ret == -ENOSPC) {
+        if (ret == -ENOSPC || ret == -ETIME) {
             store_block();
             ret = lits_encoder_add(&enc, time, &value);
         }

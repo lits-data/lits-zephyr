@@ -53,7 +53,7 @@ lits_encoder_init(&enc, &config, channel_state, block, sizeof(block));
 
 struct lits_value value = {.i = 231}; /* 23.1 */
 int ret = lits_encoder_add(&enc, timestamp, &value);
-if (ret == -ENOSPC) { /* block is full */
+if (ret == -ENOSPC || ret == -ETIME) { /* block is full or clock went backwards */
 	size_t len = lits_encoder_finish(&enc);
 	/* send or store block[0..len] */
 	lits_encoder_reset(&enc);
@@ -62,6 +62,8 @@ if (ret == -ENOSPC) { /* block is full */
 ```
 
 The functions return 0 on success or a negative error code from `errno.h`. `lits_encoder_add()` returns `-EALREADY` if the sample was discarded because it has the same timestamp as the previous one, which can usually be ignored.
+
+If the clock went backwards since the previous sample of the block (e.g. because the RTC was synchronized), `-ETIME` is returned instead of `-ENOSPC`, so that the application can log or count it. A new block has to be started in both cases. The first sample of a block can have an earlier timestamp than the previous block, so a step of the clock between two blocks is not reported.
 
 ## Sample
 
