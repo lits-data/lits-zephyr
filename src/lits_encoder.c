@@ -46,6 +46,16 @@
 #define NAN_F32 0x7FC00000u
 #define NAN_F64 0x7FF8000000000000ull
 
+/** Encoded value (signed values are stored as two's complement bit patterns) */
+struct lits_slot
+{
+    uint64_t dd;       /**< delta-of-delta of the timestamp (first channel only) */
+    uint64_t delta;    /**< delta of a valid integer value */
+    bool has_delta;    /**< valid integer value, which can be stored in a packed group */
+    uint8_t len;       /**< length of the encoded value, 0 if unchanged */
+    uint8_t bytes[10]; /**< encoded value */
+};
+
 static uint64_t zigzag(uint64_t n) { return (n << 1) ^ (0 - (n >> 63)); }
 
 static unsigned int leading_zeros(uint64_t v)
@@ -222,6 +232,18 @@ static void write_header(struct lits_encoder *enc)
 
 static size_t rle_len(uint64_t rle) { return rle > 0 ? varint_len(RLE_BITS, rle) : 0; }
 
+/** Delta-of-delta of the timestamp of a queued value (only the first one can be non-zero) */
+static uint64_t queued_dd(const struct lits_encoder *enc, uint8_t i)
+{
+    return i == 0 ? enc->queue_dd : 0;
+}
+
+/** Length of a queued value if it is stored individually, 0 if unchanged */
+static size_t queued_len(const struct lits_encoder *enc, uint8_t i)
+{
+    return (enc->queue_changed >> i) & 1 ? varint_len(INT_BITS, zigzag(enc->queue[i])) : 0;
+}
+
 /** Exact size of the block if it was finished now */
 static size_t finish_len(const struct lits_encoder *enc)
 {
@@ -230,18 +252,19 @@ static size_t finish_len(const struct lits_encoder *enc)
 
     /* pending values are written individually when the block is finished */
     for (uint8_t i = 0; i < enc->queue_len; i++) {
-        const struct lits_slot *s = &enc->queue[i];
+        uint64_t dd = queued_dd(enc, i);
+        size_t value_len = queued_len(enc, i);
 
-        if (s->len == 0 && s->dd == 0) {
+        if (value_len == 0 && dd == 0) {
             rle++;
             continue;
         }
         len += rle_len(rle);
         rle = 0;
-        if (s->dd != 0) {
-            len += varint_len(TIME_BITS, zigzag(s->dd));
+        if (dd != 0) {
+            len += varint_len(TIME_BITS, zigzag(dd));
         }
-        len += s->len;
+        len += value_len;
     }
     return len + rle_len(rle);
 }
@@ -415,10 +438,21 @@ static void write_single(struct lits_encoder *enc, const struct lits_slot *s)
     put(enc, s->bytes, s->len);
 }
 
+/** Writes a queued value individually (without removing it from the queue) */
+static void write_queued(struct lits_encoder *enc, uint8_t i)
+{
+    struct lits_slot s = { .dd = queued_dd(enc, i) };
+
+    if (queued_len(enc, i) > 0) {
+        s.len = (uint8_t)write_tagged(s.bytes, TAG_INT, INT_BITS, zigzag(enc->queue[i]));
+    }
+    write_single(enc, &s);
+}
+
 static void flush_queue(struct lits_encoder *enc)
 {
     for (uint8_t i = 0; i < enc->queue_len; i++) {
-        write_single(enc, &enc->queue[i]);
+        write_queued(enc, i);
     }
     enc->queue_len = 0;
 }
@@ -435,7 +469,7 @@ static unsigned int packing_width(const struct lits_encoder *enc)
     bool in_run = enc->rle > 0;
 
     for (uint8_t i = 0; i < enc->queue_len; i++) {
-        uint64_t z = zigzag(enc->queue[i].delta);
+        uint64_t z = zigzag(enc->queue[i]);
 
         if (z > max) {
             max = z;
@@ -451,10 +485,10 @@ static unsigned int packing_width(const struct lits_encoder *enc)
 
     /* the timestamp tag has the same size in both cases, so it is not considered */
     for (uint8_t i = 0; i < enc->queue_len; i++) {
-        const struct lits_slot *s = &enc->queue[i];
+        size_t value_len = queued_len(enc, i);
 
-        if (s->len == 0) {
-            if (s->dd != 0) {
+        if (value_len == 0) {
+            if (queued_dd(enc, i) != 0) {
                 in_run = false;
             }
             else if (!in_run) {
@@ -463,7 +497,7 @@ static unsigned int packing_width(const struct lits_encoder *enc)
             }
         }
         else {
-            single += s->len;
+            single += value_len;
             in_run = false;
         }
     }
@@ -477,14 +511,14 @@ static void write_packed(struct lits_encoder *enc, unsigned int width)
     unsigned int bits = 0;
 
     flush_rle(enc);
-    if (enc->queue[0].dd != 0) {
-        put_tagged(enc, TAG_TIME_VALUE, TIME_BITS, zigzag(enc->queue[0].dd));
+    if (enc->queue_dd != 0) {
+        put_tagged(enc, TAG_TIME_VALUE, TIME_BITS, zigzag(enc->queue_dd));
     }
     put(enc, &tag, 1);
 
     /* least significant bit first */
     for (uint8_t i = 0; i < enc->queue_len; i++) {
-        uint64_t z = zigzag(enc->queue[i].delta);
+        uint64_t z = zigzag(enc->queue[i]);
         unsigned int remaining = width;
 
         while (remaining > 0) {
@@ -514,7 +548,14 @@ static void emit(struct lits_encoder *enc, const struct lits_slot *s)
         write_single(enc, s);
         return;
     }
-    enc->queue[enc->queue_len++] = *s;
+    if (enc->queue_len == 0) {
+        enc->queue_dd = s->dd;
+        enc->queue_changed = 0;
+    }
+    if (s->len > 0) {
+        enc->queue_changed |= (uint8_t)(1u << enc->queue_len);
+    }
+    enc->queue[enc->queue_len++] = s->delta;
     if (enc->queue_len == LITS_GROUP_SIZE) {
         unsigned int width = packing_width(enc);
 
@@ -522,7 +563,9 @@ static void emit(struct lits_encoder *enc, const struct lits_slot *s)
             write_packed(enc, width);
         }
         else {
-            write_single(enc, &enc->queue[0]);
+            write_queued(enc, 0);
+            enc->queue_dd = 0;
+            enc->queue_changed >>= 1;
             memmove(&enc->queue[0], &enc->queue[1], (LITS_GROUP_SIZE - 1) * sizeof(enc->queue[0]));
             enc->queue_len--;
         }

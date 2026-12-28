@@ -6,7 +6,7 @@ The format is described on [lits-data.org](https://lits-data.org). It is still u
 
 ## Encoder
 
-The encoder writes blocks into a buffer provided by the application, doesn't allocate memory and needs about 3 KB of flash (Cortex-M3, `-Os`) and 328 bytes of RAM for the encoder state plus the block buffer and 16 bytes per channel. Strings and binary data are not supported yet. Decoding is done on the receiving side, e.g. with the Rust implementation.
+The encoder writes blocks into a buffer provided by the application, doesn't allocate memory and needs about 3 KB of flash (Cortex-M3, `-Os`) and 144 bytes of RAM for the encoder state plus the block buffer and 16 bytes per channel. Strings and binary data are not supported yet. Decoding is done on the receiving side, e.g. with the Rust implementation.
 
 The encoder creates exactly the same blocks as the Rust reference implementation (incl. block splitting), which is checked with the test vectors in `tests/vectors/`.
 
