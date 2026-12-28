@@ -10,6 +10,8 @@ The encoder writes blocks into a buffer provided by the application, doesn't all
 
 The encoder creates exactly the same blocks as the Rust reference implementation (incl. block splitting), which is checked with the test vectors in `tests/vectors/`.
 
+Bit-packing of noisy integer signals can be disabled with `CONFIG_LITS_PACKING=n`, which reduces the encoder state to 64 bytes and the code size to about 2.3 KB. The blocks can still be read by all decoders, but noisy signals need more space (e.g. about 40% more for the test vector `int-noise`). The output is then the same as that of the Rust implementation with packing disabled.
+
 ## Usage
 
 Add the repository to the west manifest of the application:
